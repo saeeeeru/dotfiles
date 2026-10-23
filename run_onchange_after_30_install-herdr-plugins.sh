@@ -49,7 +49,7 @@ ensure_local_plugin() {
 
 # chmarax.herdr-nvim comes from a fork that also mines Claude Code sub-agent transcripts.
 ensure_plugin "herdr-repo-picker" "mayaton/herdr-repo-picker" "v0.2.0"
-ensure_plugin "kaar.fzf-url" "kaar/herdr-fzf-url" ""
+ensure_plugin "kaar.fzf-url" "kaar/herdr-fzf-url" "9638f2d6dfeaf690995bf3caca7a37a7fd8e7dcc"
 ensure_plugin "chmarax.herdr-nvim" "saeeeeru/herdr-nvim" "v1.1.0-subagents.1"
 ensure_plugin "persiyanov.reviewr" "persiyanov/herdr-reviewr" "v0.44.0"
 ensure_local_plugin "notification-picker" "${HOME}/.config/herdr/local-plugins/notification-picker"

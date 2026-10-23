@@ -3,8 +3,11 @@
 # Only the transcript tail is read; a final turn longer than that shows an earlier message.
 
 session_id="$1"
+case "$session_id" in
+  '' | *[!A-Za-z0-9-]*) echo '(no transcript)'; exit 0 ;;
+esac
 transcript=$(ls "$HOME"/.claude/projects/*/"$session_id".jsonl 2>/dev/null | head -n 1)
-if [ -z "$session_id" ] || [ -z "$transcript" ]; then
+if [ -z "$transcript" ]; then
   echo '(no transcript)'
   exit 0
 fi
@@ -15,4 +18,4 @@ tail -n 300 "$transcript" | jq -rs '
    | [.message.content[]? | select(.type == "text") | .text]
    | join("\n")
    | select(. != "")]
-  | last // "(no message)"'
+  | last // "(no message)"' | tr -d '\000-\010\013-\037\177'
