@@ -36,21 +36,20 @@ local function alignments(bufnr, delimiter_node)
 	return result
 end
 
--- 表を { header, align, rows = { { line, cells } }, lines = { 表の全行 } } にする
+-- 表を { header, header_line, align, delimiter_line, rows = { { line, cells } } } にする
 local function parse_table(bufnr, table_node)
-	local result = { header = {}, align = {}, rows = {}, lines = {} }
+	local result = { header = {}, align = {}, rows = {} }
 	for child in table_node:iter_children() do
 		local t = child:type()
 		local line = child:range()
 		if t == "pipe_table_header" then
 			result.header = cell_texts(bufnr, child)
-			result.lines[#result.lines + 1] = line
+			result.header_line = line
 		elseif t == "pipe_table_delimiter_row" then
 			result.align = alignments(bufnr, child)
-			result.lines[#result.lines + 1] = line
+			result.delimiter_line = line
 		elseif t == "pipe_table_row" then
 			result.rows[#result.rows + 1] = { line = line, cells = cell_texts(bufnr, child) }
-			result.lines[#result.lines + 1] = line
 		end
 	end
 	return result
@@ -196,16 +195,7 @@ local function record_lines(indent, cells, widths, align, hl)
 	return lines, height > 1
 end
 
-local function window_for(bufnr)
-	local cur = vim.api.nvim_get_current_win()
-	if vim.api.nvim_win_get_buf(cur) == bufnr then
-		return cur
-	end
-	local win = vim.fn.bufwinid(bufnr)
-	return win ~= -1 and win or cur
-end
-
-local function render_table(bufnr, tbl, indent_width, avail)
+local function render_table(tbl, indent_width, avail)
 	local count = #tbl.header
 	for _, r in ipairs(tbl.rows) do
 		count = math.max(count, #r.cells)
@@ -230,54 +220,164 @@ local function render_table(bufnr, tbl, indent_width, avail)
 		body[i] = lines
 	end
 
-	local out = { border_line(indent, widths, "╭", "┬", "╮") }
-	vim.list_extend(out, (record_lines(indent, tbl.header, widths, tbl.align, HL_HEAD)))
-	out[#out + 1] = border_line(indent, widths, "├", "┼", "┤")
+	local separator = border_line(indent, widths, "├", "┼", "┤")
+
+	-- 元の行の順に { row, lead, body, tail } を並べる
+	--   body: その行の内容、lead / tail: 前後の罫線（カーソルが乗っても残す）
+	local blocks = {
+		{
+			row = tbl.header_line,
+			lead = { border_line(indent, widths, "╭", "┬", "╮") },
+			body = (record_lines(indent, tbl.header, widths, tbl.align, HL_HEAD)),
+			tail = {},
+		},
+		{ row = tbl.delimiter_line, lead = {}, body = { separator }, tail = {} },
+	}
 	for i, lines in ipairs(body) do
+		local tail = {}
 		-- 折り返したセルがあるときは、レコードの境目が分かるように行の間にも罫線を引く
-		if i > 1 and any_wrapped then
-			out[#out + 1] = border_line(indent, widths, "├", "┼", "┤")
+		if i < #body and any_wrapped then
+			tail[1] = separator
 		end
-		vim.list_extend(out, lines)
+		blocks[#blocks + 1] = { row = tbl.rows[i].line, lead = {}, body = lines, tail = tail }
 	end
-	out[#out + 1] = border_line(indent, widths, "╰", "┴", "╯")
-	return out
+	table.insert(blocks[#blocks].tail, border_line(indent, widths, "╰", "┴", "╯"))
+	return blocks
 end
 
 local table_query
+local draw_ns = vim.api.nvim_create_namespace("markdown_table_draw")
+-- [buf] = { key = 描画内容の鍵, tables = { blocks, ... }, placed = 配置済みの鍵 }
+local cache = {}
 
-function M.parse(ctx)
+local function collect(buf, win)
+	local avail = vim.api.nvim_win_get_width(win) - vim.fn.getwininfo(win)[1].textoff
+	local key = vim.b[buf].changedtick .. ":" .. avail
+	local c = cache[buf]
+	if c and c.key == key then
+		return c
+	end
+
 	table_query = table_query or vim.treesitter.query.parse("markdown", "(pipe_table) @table")
-
-	local win = window_for(ctx.buf)
-	local avail = vim.api.nvim_win_get_width(win) - (vim.fn.getwininfo(win)[1] or { textoff = 0 }).textoff
-
-	local marks = {}
-	for _, node in table_query:iter_captures(ctx.root, ctx.buf) do
-		local start_row, start_col = node:range()
-		-- virt_lines は表の直前の行に下向きで付ける。直前の行が無い先頭の表は生表示のままにする
-		if start_row > 0 then
-			local tbl = parse_table(ctx.buf, node)
-			local line = vim.api.nvim_buf_get_lines(ctx.buf, start_row, start_row + 1, false)[1] or ""
-			local indent_width = dw(line:sub(1, start_col))
-
-			marks[#marks + 1] = {
-				conceal = false,
-				start_row = start_row - 1,
-				start_col = 0,
-				opts = { virt_lines = render_table(ctx.buf, tbl, indent_width, avail) },
-			}
-			for _, row in ipairs(tbl.lines) do
-				marks[#marks + 1] = {
-					conceal = true,
-					start_row = row,
-					start_col = 0,
-					opts = { end_row = row, conceal_lines = "" },
-				}
+	local tables = {}
+	local parser = vim.treesitter.get_parser(buf, "markdown", { error = false })
+	if parser then
+		local root = parser:parse()[1]:root()
+		for _, node in table_query:iter_captures(root, buf) do
+			local tbl = parse_table(buf, node)
+			if tbl.header_line and tbl.delimiter_line then
+				local start_row, start_col = node:range()
+				local first = vim.api.nvim_buf_get_lines(buf, start_row, start_row + 1, false)[1] or ""
+				tables[#tables + 1] = render_table(tbl, dw(first:sub(1, start_col)), avail)
 			end
 		end
 	end
-	return marks
+
+	c = { key = key, tables = tables }
+	cache[buf] = c
+	return c
+end
+
+local function clear(buf)
+	vim.api.nvim_buf_clear_namespace(buf, draw_ns, 0, -1)
+	if cache[buf] then
+		cache[buf].placed = nil
+	end
+end
+
+local function concat_lines(blocks, from, to, out)
+	out = out or {}
+	for i = from, to do
+		vim.list_extend(out, blocks[i].lead)
+		vim.list_extend(out, blocks[i].body)
+		vim.list_extend(out, blocks[i].tail)
+	end
+	return out
+end
+
+-- 元の行は conceal_lines で隠し、描画済みの表を virt_lines で出す。
+-- カーソルが表の中にあるときは、その行だけを生表示にし、表をその行の上下に分けて付ける。
+-- カーソル行がそのレコードのあった位置に出るので、表に入ってもカーソルが表の下へ飛ばない
+local function place(buf, win)
+	local c = collect(buf, win)
+	local cursor = vim.api.nvim_win_get_cursor(win)[1] - 1
+
+	local cur_t, cur_k
+	for t, blocks in ipairs(c.tables) do
+		if cursor >= blocks[1].row and cursor <= blocks[#blocks].row then
+			for k, b in ipairs(blocks) do
+				if b.row == cursor then
+					cur_t, cur_k = t, k
+				end
+			end
+		end
+	end
+
+	local placed = c.key .. ":" .. tostring(cur_t) .. ":" .. tostring(cur_k)
+	if c.placed == placed then
+		return
+	end
+	vim.api.nvim_buf_clear_namespace(buf, draw_ns, 0, -1)
+	c.placed = placed
+
+	local function set(row, opts)
+		vim.api.nvim_buf_set_extmark(buf, draw_ns, row, 0, opts)
+	end
+
+	local line_count = vim.api.nvim_buf_line_count(buf)
+
+	-- 隠した行の並びに対応する描画を、その直後の見えている行の上に付ける。
+	-- 隠した行の手前の行の下に付けると、画面より高い表へ G や検索で飛んだとき
+	-- nvim がカーソルを表の後ろへ押し出すので、後ろに行が無いときだけ手前の行を使う
+	local function attach(lines, next_row, prev_row)
+		if #lines == 0 then
+			return
+		end
+		if next_row < line_count then
+			set(next_row, { virt_lines = lines, virt_lines_above = true })
+		elseif prev_row >= 0 then
+			set(prev_row, { virt_lines = lines })
+		end
+	end
+
+	for t, blocks in ipairs(c.tables) do
+		local first, last = blocks[1].row, blocks[#blocks].row
+		local k = t == cur_t and cur_k or nil
+		-- virt_lines は隠した行に付けても描かれないので、表の前後どちらにも行が無ければ 1 行目を生表示にする
+		if not k and first == 0 and last + 1 >= line_count then
+			k = 1
+		end
+
+		for i, b in ipairs(blocks) do
+			if i ~= k then
+				set(b.row, { end_row = b.row, conceal_lines = "" })
+			end
+		end
+
+		if k then
+			local row = blocks[k].row
+			attach(vim.list_extend(concat_lines(blocks, 1, k - 1), blocks[k].lead), row, first - 1)
+			attach(concat_lines(blocks, k + 1, #blocks, vim.list_extend({}, blocks[k].tail)), last + 1, row)
+		else
+			attach(concat_lines(blocks, 1, #blocks), last + 1, first - 1)
+		end
+	end
+end
+
+-- render-markdown が描画している（conceallevel > 0 の）モードのときだけ表を描く
+local function refresh(buf, win)
+	if not vim.api.nvim_buf_is_valid(buf) or not vim.api.nvim_win_is_valid(win) then
+		return
+	end
+	if vim.api.nvim_win_get_buf(win) ~= buf then
+		return
+	end
+	local mode = vim.api.nvim_get_mode().mode:sub(1, 1)
+	if not mode:match("[nct]") or vim.wo[win].conceallevel == 0 then
+		clear(buf)
+		return
+	end
+	place(buf, win)
 end
 
 -- レコード表示 -------------------------------------------------------------
@@ -393,7 +493,35 @@ end
 
 -- setup --------------------------------------------------------------------
 
+-- render-markdown の on.render / on.clear から呼ぶ。描画・消去のタイミングを render-markdown に揃える
+function M.on_render(ctx)
+	refresh(ctx.buf, ctx.win)
+end
+
+function M.on_clear(ctx)
+	clear(ctx.buf)
+end
+
 function M.attach(bufnr)
+	local group = vim.api.nvim_create_augroup("markdown_table_" .. bufnr, { clear = true })
+
+	-- render-markdown の更新は debounce されるので、カーソル移動にはここで即座に追従する
+	vim.api.nvim_create_autocmd("CursorMoved", {
+		group = group,
+		buffer = bufnr,
+		callback = function()
+			refresh(bufnr, vim.api.nvim_get_current_win())
+		end,
+		desc = "Split the drawn markdown table at the cursor row",
+	})
+	vim.api.nvim_create_autocmd("BufWipeout", {
+		group = group,
+		buffer = bufnr,
+		callback = function()
+			cache[bufnr] = nil
+		end,
+	})
+
 	vim.keymap.set("n", "<leader>mr", M.show_record, {
 		buffer = bufnr,
 		desc = "Markdown table: show row as record",

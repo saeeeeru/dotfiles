@@ -24,17 +24,17 @@ return {
     checkbox = {
       enabled = true,
     },
-    -- 表は config.markdown-table の custom handler が描く
+    -- 表は config.markdown-table が描く
     pipe_table = {
       enabled = false,
     },
-    custom_handlers = {
-      markdown = {
-        extends = true,
-        parse = function(ctx)
-          return require("config.markdown-table").parse(ctx)
-        end,
-      },
+    on = {
+      render = function(ctx)
+        require("config.markdown-table").on_render(ctx)
+      end,
+      clear = function(ctx)
+        require("config.markdown-table").on_clear(ctx)
+      end,
     },
   },
 }
