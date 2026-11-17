@@ -67,9 +67,9 @@ else
 fi
 list_prompt='/ to search > '
 search_prompt='search > '
-list_help='j/k move · ctrl-d/u scroll timeline · enter focus · / search · q/esc close'
-search_help='type to filter · ctrl-d/u scroll timeline · enter focus · esc back to list'
-list_keys='j,k,q,/,change'
+list_help='j/k move · J/K scroll timeline · enter focus · / search · q/esc close'
+search_help='type to filter · shift-↑/↓ scroll timeline · enter focus · esc back to list'
+list_keys='j,k,J,K,q,/,change'
 
 tab_id=$(
   rows |
@@ -77,7 +77,7 @@ tab_id=$(
       --disabled --prompt "$list_prompt" --footer "$list_help" \
       --preview "/bin/sh '$plugin_dir/timeline.sh' {3} {2}" --preview-window 'right,60%,wrap' \
       --bind 'j:down,k:up,q:abort,change:clear-query' \
-      --bind 'ctrl-d:preview-half-page-down,ctrl-u:preview-half-page-up' \
+      --bind 'J:preview-down+preview-down+preview-down,K:preview-up+preview-up+preview-up' \
       --bind "/:enable-search+unbind($list_keys)+change-prompt($search_prompt)+change-footer($search_help)+execute-silent($to_original)" \
       --bind "esc:transform:[ \"\$FZF_PROMPT\" = '$search_prompt' ] && echo 'disable-search+clear-query+rebind($list_keys)+change-prompt($list_prompt)+change-footer($list_help)+execute-silent($to_ascii)' || echo abort" |
     cut -f1
