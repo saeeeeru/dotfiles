@@ -3,8 +3,9 @@
 # Within a group, the agent whose transcript changed most recently comes first, and the age column
 # is the time since that change. The preview shows the highlighted agent's timeline.
 # `board.sh --rows` prints the rows (tab_id, pane_id, session_id, visible columns as TSV) and exits.
-# Visible columns are space-padded into one field, since fzf expands tabs to tab stops and
-# a long workspace label would push the columns after it out of line.
+# Visible columns are space-padded into one field, since fzf expands tabs to tab stops.
+# The title comes before the dimmed workspace label so a long repository name never hides it
+# when the preview takes most of the popup width.
 # Search is off until "/" is pressed; until then typed characters are discarded and j/k move.
 # The list runs with the ASCII input source so j/k reach fzf while an IME is active; search and
 # exit restore the input source that was selected when the popup opened.
@@ -37,14 +38,14 @@ rows() {
           mtime: $mtime[$session],
           cols: [$group.label,
                  (if $mtime[$session] then $now - $mtime[$session] | ago else "-" end),
-                 ($ws[.workspace_id] // .workspace_id),
-                 title]}]
+                 title,
+                 ($ws[.workspace_id] // .workspace_id)]}]
     | sort_by(.rank, -(.mtime // 0))
-    | (map(.cols[:3] | map(length)) | transpose | map(max)) as $w
+    | (map(.cols[:2] | map(length)) | transpose | map(max)) as $w
     | .[]
     | .color as $color
-    | [range(0; 3) as $i | .cols[$i] + " " * ($w[$i] - (.cols[$i] | length))] as $padded
-    | [.tab, .pane, .session, ([$padded[0] | paint($color)] + $padded[1:] + [.cols[3]] | join("  "))]
+    | [range(0; 2) as $i | .cols[$i] + " " * ($w[$i] - (.cols[$i] | length))] as $padded
+    | [.tab, .pane, .session, ([($padded[0] | paint($color)), $padded[1], .cols[2], (.cols[3] | paint("90"))] | join("  "))]
     | @tsv'
 }
 
