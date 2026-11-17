@@ -75,6 +75,12 @@ command = "notification-picker.open"
 description = "pick agent by completion order"
 
 [[keys.command]]
+key = "prefix+t"
+type = "plugin_action"
+command = "agent-board.open"
+description = "open agent board"
+
+[[keys.command]]
 key = "prefix+d"
 type = "plugin_action"
 command = "persiyanov.reviewr.toggle"
