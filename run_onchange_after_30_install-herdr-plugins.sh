@@ -53,4 +53,3 @@ ensure_plugin "kaar.fzf-url" "kaar/herdr-fzf-url" "9638f2d6dfeaf690995bf3caca7a3
 ensure_plugin "chmarax.herdr-nvim" "saeeeeru/herdr-nvim" "v1.1.0-subagents.1"
 ensure_plugin "persiyanov.reviewr" "persiyanov/herdr-reviewr" "v0.44.0"
 ensure_local_plugin "notification-picker" "${HOME}/.config/herdr/local-plugins/notification-picker"
-ensure_local_plugin "agent-board" "${HOME}/.config/herdr/local-plugins/agent-board"
