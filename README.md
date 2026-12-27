@@ -72,6 +72,12 @@ aerospace reload-config
 
 それでも反映されない場合は Aerospace を再起動する。
 
+### Mozkey をインストールする
+
+macOS では `chezmoi apply` が `run_onchange_after_40_install-mozkey.sh` で [Mozkey](https://github.com/koyasi777/mozkey) を入れる。スクリプト内の `VERSION`（現在 `1.4.0`）を上げると、次の apply でアップグレードする。
+
+初回インストール後はログアウトして再ログインし、システム設定 → キーボード → テキスト入力 で「ひらがな（Mozkey）」を有効にする。
+
 ### Hammerspoon でディスプレイを自動設定する
 
 `~/.hammerspoon/init.lua` が、ディスプレイの抜き差しのたびに次を行う。
@@ -153,7 +159,7 @@ Chrome は `go/twitter` を URL ではなく検索にすることが多い。拡
 - `dot_config/lazygit/` → `~/.config/lazygit/`
 - `dot_config/nvim/` → `~/.config/nvim/`
 - `dot_config/tmux/` → `~/.config/tmux/`
-- `run_onchange_after_*.sh` は `chezmoi apply` 時に、内容が変わったときだけ走る（tpm、Codex hooks、Herdr / plugin / agent integration のインストール）
+- `run_onchange_after_*.sh` は `chezmoi apply` 時に、内容が変わったときだけ走る（tpm、Codex hooks、Herdr / plugin / agent integration、macOS の Mozkey のインストール）
 - `chrome/golinks/` は Chrome の go/ 拡張。`.chezmoiignore` 対象で、ホームにはコピーしない
 
 Aerospace、JankyBorders、Ghostty、tmux の設定もこのリポジトリで管理している。
