@@ -1,0 +1,34 @@
+#!/bin/sh
+
+set -eu
+
+if [ "$(uname -s)" != "Darwin" ]; then
+  exit 0
+fi
+
+# helper: {{ include "mozkey/config1_space.py" | sha256sum }}
+SOURCE_DIR={{ .chezmoi.sourceDir | quote }}
+CONFIG_PATH="${HOME}/Library/Application Support/Mozc/config1.db"
+CONVERTER_LABEL="org.mozc.inputmethod.Japanese.Converter"
+
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "Mozkey のスペース半角設定には python3 が必要です。" >&2
+  exit 1
+fi
+
+result="$(python3 "${SOURCE_DIR}/mozkey/config1_space.py" --config "${CONFIG_PATH}")"
+
+if [ "${result}" = "unchanged" ]; then
+  exit 0
+fi
+
+# ConfigHandler loads config1.db only when MozcConverter starts.
+# SessionHandler::Reload refreshes engine data, not the on-disk config.
+if launchctl print "gui/$(id -u)/${CONVERTER_LABEL}" >/dev/null 2>&1; then
+  if ! launchctl kickstart -k "gui/$(id -u)/${CONVERTER_LABEL}" >/dev/null 2>&1; then
+    echo "Mozkey のスペースを半角にしました。反映するには MozcConverter を再起動するか、再ログインしてください。"
+    exit 0
+  fi
+fi
+
+echo "Mozkey のスペース入力を半角にしました。"

@@ -74,9 +74,9 @@ aerospace reload-config
 
 ### Mozkey をインストールする
 
-macOS では `chezmoi apply` が `run_onchange_after_40_install-mozkey.sh` で [Mozkey](https://github.com/koyasi777/mozkey) を入れる。スクリプト内の `VERSION`（現在 `1.4.0`）を上げると、次の apply でアップグレードする。
+macOS では `chezmoi apply` が `run_onchange_after_40_install-mozkey.sh` で [Mozkey](https://github.com/koyasi777/mozkey) を入れる。スクリプト内の `VERSION`（現在 `1.4.0`）を上げると、次の apply でアップグレードする。続けて `config1.db` のスペース入力を半角（`space_character_form = FUNDAMENTAL_HALF_WIDTH`）にする。既存の GUI 設定は残す。
 
-初回インストール後はログアウトして再ログインし、システム設定 → キーボード → テキスト入力 で「ひらがな（Mozkey）」を有効にする。
+初回インストール後はログアウトして再ログインし、システム設定 → キーボード → テキスト入力 で「ひらがな（Mozkey）」を有効にする。スペース設定は MozcConverter の起動時に読まれる。変換プロセスが動いていれば apply が再起動し、止まっていれば次の起動で効く。
 
 ### Hammerspoon でディスプレイを自動設定する
 
@@ -159,8 +159,9 @@ Chrome は `go/twitter` を URL ではなく検索にすることが多い。拡
 - `dot_config/lazygit/` → `~/.config/lazygit/`
 - `dot_config/nvim/` → `~/.config/nvim/`
 - `dot_config/tmux/` → `~/.config/tmux/`
-- `run_onchange_after_*.sh` は `chezmoi apply` 時に、内容が変わったときだけ走る（tpm、Codex hooks、Herdr / plugin / agent integration、macOS の Mozkey のインストール）
+- `run_onchange_after_*.sh` は `chezmoi apply` 時に、内容が変わったときだけ走る（tpm、Codex hooks、Herdr / plugin / agent integration、macOS の Mozkey のインストールとスペース半角設定）
 - `chrome/golinks/` は Chrome の go/ 拡張。`.chezmoiignore` 対象で、ホームにはコピーしない
+- `mozkey/` は `config1.db` 編集ヘルパーと確認用スクリプト。`.chezmoiignore` 対象で、ホームにはコピーしない
 
 Aerospace、JankyBorders、Ghostty、tmux の設定もこのリポジトリで管理している。
 
