@@ -1,1 +1,7 @@
 README.md
+
+# Unpacked Chrome extension. Loaded from the chezmoi source tree, not copied into $HOME.
+chrome
+
+# Mozkey config helper and tests. The apply script reads these from the source tree.
+mozkey
